@@ -1,0 +1,6 @@
+/out/
+/test_out/
+/.idea/
+*.iml
+.vscode/
+.DS_Store
