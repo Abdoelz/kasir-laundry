@@ -1,0 +1,2 @@
+id_nota,tanggal_masuk,tanggal_selesai,nama_pelanggan,no_hp,diskon_persen,bayar,status_pesanan,status_bayar,catatan,total
+LDR-20261221-001,2026-12-21T09:38,2026-12-23T09:38,abdul Rojak,08565948074,0.0,0,DITERIMA,BELUM_LUNAS,,7000
