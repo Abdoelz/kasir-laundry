@@ -16,7 +16,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-public class CsvStorage {
+public class CsvStorage implements StorageRepository {
     private final Path dataDir;
     private final Path layananFile;
     private final Path transaksiFile;
@@ -39,6 +39,7 @@ public class CsvStorage {
         }
     }
 
+    @Override
     public List<ServiceItem> loadServices() throws IOException {
         ensureDataDir();
         if (!Files.exists(layananFile)) {
@@ -62,6 +63,7 @@ public class CsvStorage {
         return result;
     }
 
+    @Override
     public void saveServices(List<ServiceItem> services) throws IOException {
         ensureDataDir();
         StringBuilder sb = new StringBuilder();
@@ -77,6 +79,7 @@ public class CsvStorage {
         Files.writeString(layananFile, sb.toString(), StandardCharsets.UTF_8);
     }
 
+    @Override
     public List<LaundryOrder> loadOrders() throws IOException {
         ensureDataDir();
         if (!Files.exists(transaksiFile)) {
@@ -127,6 +130,7 @@ public class CsvStorage {
         return orders;
     }
 
+    @Override
     public void saveOrders(List<LaundryOrder> orders) throws IOException {
         ensureDataDir();
         StringBuilder orderSb = new StringBuilder();
@@ -161,6 +165,21 @@ public class CsvStorage {
 
         Files.writeString(transaksiFile, orderSb.toString(), StandardCharsets.UTF_8);
         Files.writeString(transaksiItemFile, itemSb.toString(), StandardCharsets.UTF_8);
+    }
+
+    @Override
+    public boolean isMySql() {
+        return false;
+    }
+
+    @Override
+    public String getStatusLabel() {
+        return "Mode CSV (Offline)";
+    }
+
+    @Override
+    public String getLocationDescription() {
+        return "CSV Lokal: " + dataDir.toAbsolutePath();
     }
 
     public static String escape(String value) {

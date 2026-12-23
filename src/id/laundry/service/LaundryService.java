@@ -6,6 +6,9 @@ import id.laundry.model.OrderStatus;
 import id.laundry.model.PaymentStatus;
 import id.laundry.model.ServiceItem;
 import id.laundry.storage.CsvStorage;
+import id.laundry.storage.DatabaseConfig;
+import id.laundry.storage.MySqlStorage;
+import id.laundry.storage.StorageRepository;
 import id.laundry.util.FormatUtil;
 
 import java.io.IOException;
@@ -28,14 +31,127 @@ public class LaundryService {
     public static final String STORE_PHONE = "Telp/WA: 0812-3456-7890";
 
     private final Path baseDir;
-    private final CsvStorage storage;
+    private DatabaseConfig dbConfig;
+    private StorageRepository storage;
+    private String lastStorageNotice = "";
     private final List<ServiceItem> services = new ArrayList<>();
     private final List<LaundryOrder> orders = new ArrayList<>();
 
     public LaundryService(Path baseDir) throws IOException {
         this.baseDir = baseDir;
-        this.storage = new CsvStorage(baseDir);
+        this.dbConfig = DatabaseConfig.load(baseDir);
+        initStorage(this.dbConfig, true);
         load();
+    }
+
+    public LaundryService(Path baseDir, StorageRepository customStorage) throws IOException {
+        this.baseDir = baseDir;
+        this.dbConfig = DatabaseConfig.load(baseDir);
+        this.storage = customStorage;
+        load();
+    }
+
+    private void initStorage(DatabaseConfig cfg, boolean allowFallback) throws IOException {
+        this.lastStorageNotice = "";
+        if (cfg.isMySqlMode()) {
+            try {
+                MySqlStorage mysql = new MySqlStorage(cfg);
+                mysql.initializeSchema();
+                this.storage = mysql;
+                // Auto-import CSV data on very first MySQL connection if database is empty
+                autoSeedMySqlFromCsvIfEmpty(mysql);
+                return;
+            } catch (IOException ex) {
+                if (!allowFallback) {
+                    throw ex;
+                }
+                this.lastStorageNotice = ex.getMessage() + " Sementara menggunakan penyimpanan CSV lokal.";
+                this.storage = new CsvStorage(baseDir);
+                return;
+            }
+        }
+        this.storage = new CsvStorage(baseDir);
+    }
+
+    private void autoSeedMySqlFromCsvIfEmpty(MySqlStorage mysql) throws IOException {
+        List<ServiceItem> existingServices = mysql.loadServices();
+        List<LaundryOrder> existingOrders = mysql.loadOrders();
+        if (!existingServices.isEmpty() || !existingOrders.isEmpty()) {
+            return;
+        }
+        CsvStorage csv = new CsvStorage(baseDir);
+        List<ServiceItem> csvServices = csv.loadServices();
+        List<LaundryOrder> csvOrders = csv.loadOrders();
+        if (!csvServices.isEmpty()) {
+            mysql.saveServices(csvServices);
+        }
+        if (!csvOrders.isEmpty()) {
+            mysql.saveOrders(csvOrders);
+        }
+    }
+
+    public DatabaseConfig getDatabaseConfig() {
+        return dbConfig;
+    }
+
+    public boolean isUsingMySql() {
+        return storage != null && storage.isMySql();
+    }
+
+    public String getStorageStatusLabel() {
+        return storage == null ? "Offline" : storage.getStatusLabel();
+    }
+
+    public String getStorageLocation() {
+        return storage == null ? "-" : storage.getLocationDescription();
+    }
+
+    public String getLastStorageNotice() {
+        return lastStorageNotice;
+    }
+
+    public void applyDatabaseConfig(DatabaseConfig newConfig) throws IOException {
+        initStorage(newConfig, false);
+        newConfig.save(baseDir);
+        this.dbConfig = newConfig;
+        load();
+    }
+
+    public String migrateCsvToMySql(DatabaseConfig targetConfig) throws IOException {
+        CsvStorage csv = new CsvStorage(baseDir);
+        List<ServiceItem> csvServices = csv.loadServices();
+        List<LaundryOrder> csvOrders = csv.loadOrders();
+
+        MySqlStorage mysql = new MySqlStorage(targetConfig);
+        mysql.initializeSchema();
+
+        if (!csvServices.isEmpty()) {
+            mysql.saveServices(csvServices);
+        } else {
+            // Ensure defaults exist if CSV had none
+            List<ServiceItem> defaults = new ArrayList<>();
+            defaults.add(new ServiceItem("LYN-01", "Cuci Komplit Reguler", "Kiloan", 7000, "kg", 2));
+            defaults.add(new ServiceItem("LYN-02", "Cuci Komplit Express", "Kiloan", 12000, "kg", 1));
+            defaults.add(new ServiceItem("LYN-03", "Cuci Kering Lipat", "Kiloan", 5000, "kg", 2));
+            defaults.add(new ServiceItem("LYN-04", "Setrika Saja", "Kiloan", 4000, "kg", 1));
+            defaults.add(new ServiceItem("LYN-05", "Bed Cover Single", "Satuan", 20000, "pcs", 3));
+            defaults.add(new ServiceItem("LYN-06", "Bed Cover Double", "Satuan", 30000, "pcs", 3));
+            defaults.add(new ServiceItem("LYN-07", "Jaket / Jas", "Satuan", 15000, "pcs", 2));
+            defaults.add(new ServiceItem("LYN-08", "Sepatu", "Satuan", 25000, "pasang", 3));
+            mysql.saveServices(defaults);
+            csvServices = defaults;
+        }
+        if (!csvOrders.isEmpty()) {
+            mysql.saveOrders(csvOrders);
+        }
+
+        targetConfig.setMode("mysql");
+        targetConfig.save(baseDir);
+        this.dbConfig = targetConfig;
+        this.storage = mysql;
+        this.lastStorageNotice = "";
+        load();
+        return "Migrasi berhasil: " + csvServices.size() + " layanan dan " + csvOrders.size() + " transaksi dipindahkan ke MySQL.";
     }
 
     public Path getBaseDir() {
