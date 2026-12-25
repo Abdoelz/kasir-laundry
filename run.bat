@@ -3,7 +3,7 @@ chcp 65001 >nul
 cd /d "%~dp0"
 
 if not exist out mkdir out
-echo Mengompilasi aplikasi Kasir Laundry (FlatLaf + MySQL JDBC)...
+echo Mengompilasi aplikasi Kasir Laundry...
 javac -encoding UTF-8 -cp "lib/*" -d out ^
   src/id/laundry/model/*.java ^
   src/id/laundry/util/*.java ^
